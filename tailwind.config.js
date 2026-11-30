@@ -11,7 +11,9 @@ module.exports = {
           700: "#3D3D3D",
           600: "#4A4A4A",
           500: "#5C5C5C",
-          400: "#7A7A7A",
+          450: "#6E6E6E", // texto chico sobre fondos claros: >= 4,5:1 (WCAG AA)
+          400: "#7A7A7A", // íconos, bordes y focos; no usar para texto
+          350: "#858585", // texto chico sobre fondos oscuros: >= 4,5:1 (WCAG AA)
           300: "#9A9A9A",
           200: "#BCBCBC",
           100: "#E0E0E0",

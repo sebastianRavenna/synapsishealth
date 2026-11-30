@@ -55,10 +55,17 @@ npm test
 ## Build y deploy (Vercel)
 
 `npm run build` (`scripts/build.js`) genera `dist/` con **solo** lo publicable:
-`index.html`, `equipo.html`, `servicios.html`, `styles.css`, `js/`, `assets/`,
-`robots.txt`, `sitemap.xml` y `site.webmanifest`. Vercel sirve `dist/`
+`index.html`, `equipo.html`, `servicios.html`, `404.html`, `styles.css`, `assets/`,
+`robots.txt`, `sitemap.xml`, `site.webmanifest` y, en `js/`, los scripts que
+alguna página carga, minificados (`nombre.min.js`). Vercel sirve `dist/`
 (`outputDirectory` en `vercel.json`); el resto del repo no se publica.
-El cache-busting (`?v=hash`) se aplica sobre `dist/`, sin tocar los fuentes.
+
+- Los HTML fuente referencian `js/nombre.js` y `styles.css` sin `?v=`; el build
+  los apunta a los `.min.js` y agrega `?v=<hash>` a todo CSS, JS e imagen local
+  (`scripts/cachebust.js`), sin tocar los fuentes.
+- El build falla si algún HTML o CSS de `dist/` referencia un archivo local que
+  no existe (`scripts/check-dist.js`).
+- La CSP no permite scripts inline: todo JS nuevo va en `js/` (ver `js/ga.js`).
 
 El formulario usa la función serverless `api/contact.js`. Las variables de
 entorno están documentadas en `.env.example`. Tests: `npm test`.

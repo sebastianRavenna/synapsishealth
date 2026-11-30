@@ -15,6 +15,9 @@
         var isActive = b.dataset.tab === id;
         b.classList.toggle('active', isActive);
         b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        // Roving tabindex: solo el tab activo entra en el orden de Tab
+        if (isActive) b.removeAttribute('tabindex');
+        else b.setAttribute('tabindex', '-1');
       });
       panels.forEach(function (p) {
         p.classList.toggle('active', p.dataset.tabPanel === id);
@@ -39,6 +42,8 @@
       var next = null;
       if (e.key === 'ArrowRight') next = all[(idx + 1) % all.length];
       if (e.key === 'ArrowLeft')  next = all[(idx - 1 + all.length) % all.length];
+      if (e.key === 'Home')       next = all[0];
+      if (e.key === 'End')        next = all[all.length - 1];
       if (next) { e.preventDefault(); next.click(); next.focus(); }
     });
 

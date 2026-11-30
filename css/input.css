@@ -212,10 +212,15 @@
     overflow: hidden;
   }
 
+  /* El estado oculto solo aplica si hay JS (html.js lo pone js/js-class.js
+     en el <head>). Sin JS el contenido se ve desde el inicio. */
   .reveal {
-    @apply opacity-0 translate-y-5 transition-all duration-700 ease-out;
+    @apply transition-all duration-700 ease-out;
   }
-  .reveal.visible {
+  .js .reveal {
+    @apply opacity-0 translate-y-5;
+  }
+  .js .reveal.visible {
     @apply opacity-100 translate-y-0;
   }
 

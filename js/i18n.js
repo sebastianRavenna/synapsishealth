@@ -136,16 +136,31 @@ const translations = {
     "contact.location.label": "Ubicación",
     "contact.coverage.label": "Cobertura",
     "contact.coverage.value": "Latinoamérica · Internacional",
-    "contact.form.name": "Nombre *",
+    "contact.form.name": "Nombre",
     "contact.form.namePlaceholder": "Tu nombre completo",
     "contact.form.emailPlaceholder": "nombre@organizacion.com",
-    "contact.form.phone": "Celular *",
+    "contact.form.phone": "Celular",
     "contact.form.phonePlaceholder": "+54 9 11 1234-5678",
     "contact.form.org": "Organización",
     "contact.form.orgPlaceholder": "Nombre de tu organización (opcional)",
-    "contact.form.message": "Mensaje *",
+    "contact.form.message": "Mensaje",
     "contact.form.messagePlaceholder": "Contanos en qué podemos ayudarte...",
     "contact.form.submit": "Iniciar conversación",
+    "contact.form.sending": "Enviando...",
+    "contact.form.success": "Mensaje enviado. Nos pondremos en contacto pronto.",
+    "contact.form.rateLimit": "Por favor esperá {seconds} segundos antes de volver a enviar.",
+    "contact.form.error.name": "El nombre es obligatorio (mínimo 2 caracteres).",
+    "contact.form.error.emailRequired": "El email es obligatorio.",
+    "contact.form.error.emailInvalid": "Por favor ingresá un email válido.",
+    "contact.form.error.phone": "El celular es obligatorio (mínimo 8 dígitos).",
+    "contact.form.error.phoneFormat": "El celular solo puede contener dígitos, espacios y los caracteres + - ( ).",
+    "contact.form.error.message": "El mensaje es obligatorio (mínimo 10 caracteres).",
+    "contact.form.error.turnstile": "Por favor completá la verificación de seguridad antes de enviar.",
+    "contact.form.error.send": "Error al enviar. Por favor intentá nuevamente o escribinos a info@synapsishealth.com.ar",
+
+    // 404
+    "notFound.overline": "Error 404",
+    "notFound.title": "No encontramos esta página",
 
     // Footer
     "footer.legal": "© 2026 Synapsis Health. Todos los derechos reservados.",
@@ -392,16 +407,31 @@ const translations = {
     "contact.location.label": "Location",
     "contact.coverage.label": "Coverage",
     "contact.coverage.value": "Latin America · International",
-    "contact.form.name": "Name *",
+    "contact.form.name": "Name",
     "contact.form.namePlaceholder": "Your full name",
     "contact.form.emailPlaceholder": "name@organization.com",
-    "contact.form.phone": "Phone *",
+    "contact.form.phone": "Phone",
     "contact.form.phonePlaceholder": "+54 9 11 1234-5678",
     "contact.form.org": "Organization",
     "contact.form.orgPlaceholder": "Your organization name (optional)",
-    "contact.form.message": "Message *",
+    "contact.form.message": "Message",
     "contact.form.messagePlaceholder": "Tell us how we can help you...",
     "contact.form.submit": "Start a conversation",
+    "contact.form.sending": "Sending...",
+    "contact.form.success": "Message sent. We will be in touch soon.",
+    "contact.form.rateLimit": "Please wait {seconds} seconds before sending again.",
+    "contact.form.error.name": "Name is required (minimum 2 characters).",
+    "contact.form.error.emailRequired": "Email is required.",
+    "contact.form.error.emailInvalid": "Please enter a valid email address.",
+    "contact.form.error.phone": "Phone is required (minimum 8 digits).",
+    "contact.form.error.phoneFormat": "Phone can only contain digits, spaces and the characters + - ( ).",
+    "contact.form.error.message": "Message is required (minimum 10 characters).",
+    "contact.form.error.turnstile": "Please complete the security check before sending.",
+    "contact.form.error.send": "Could not send. Please try again or write to us at info@synapsishealth.com.ar",
+
+    // 404
+    "notFound.overline": "Error 404",
+    "notFound.title": "We couldn't find this page",
 
     // Footer
     "footer.legal": "© 2026 Synapsis Health. All rights reserved.",
@@ -530,6 +560,21 @@ function getLang() {
  */
 function setLang(lang) {
   localStorage.setItem("synapsis-lang", lang);
+}
+
+/**
+ * Devuelve un texto en el idioma activo, para mensajes que arma el JS
+ * (formulario). Reemplaza {variables}: translate("clave", { seconds: 12 }).
+ */
+function translate(key, vars) {
+  const dict = translations[getLang()] || translations.es;
+  let text = dict[key] || translations.es[key] || key;
+  if (vars) {
+    Object.keys(vars).forEach(name => {
+      text = text.replace(`{${name}}`, vars[name]);
+    });
+  }
+  return text;
 }
 
 /**
