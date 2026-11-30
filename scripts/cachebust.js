@@ -1,68 +1,55 @@
 /**
- * cachebust.js — Agrega ?v=<hash> a las referencias de CSS, JS e imágenes en los HTML.
+ * cachebust.js — Agrega ?v=<hash> a TODAS las referencias locales de CSS, JS
+ * e imágenes de los HTML de dist/.
  *
- * Se ejecuta como último paso del build (scripts/build.js) y trabaja SOLO
- * sobre dist/: los HTML fuente no se modifican. El hash se genera a partir
- * del contenido del archivo, así que solo cambia cuando el archivo cambia.
- * Esto fuerza al browser a descargar la versión nueva sin necesidad de Ctrl+F5.
+ * Los estáticos se sirven con caché inmutable de un año (vercel.json), así que
+ * cada referencia necesita un hash para que un cambio de contenido llegue al
+ * navegador. No hay lista de archivos: se toma lo que cada HTML referencia en
+ * src="", href="" y url(), incluido el <style> inline.
+ *
+ * Trabaja SOLO sobre dist/: los fuentes no se modifican. El hash sale del
+ * contenido del archivo, así que solo cambia cuando el archivo cambia.
  */
 const fs = require("fs");
 const crypto = require("crypto");
 const path = require("path");
 
-// Todo se lee y se escribe en dist/ (la copia publicable), nunca en los fuentes
-const ROOT = path.resolve(__dirname, "..", "dist");
+const EXT = "css|js|png|jpe?g|webp|gif|svg|ico";
+// Ruta local (./x, /x o x) dentro de styles.css, js/ o assets/, con ?v= opcional
+const LOCAL = `((?:\\./|/)?(?:styles\\.css|(?:js|assets)/[^"'?)]+\\.(?:${EXT})))(?:\\?v=[a-f0-9]*)?`;
+const ATTR_RE = new RegExp(`((?:src|href)=["'])${LOCAL}(["'])`, "g");
+const URL_RE = new RegExp(`(url\\(["']?)${LOCAL}(["']?\\))`, "g");
 
-const ASSETS = ["styles.css", "js/main.js", "js/i18n.js", "js/servicios-tabs.js"];
-const HTML_FILES = [
-  "index.html",
-  "equipo.html",
-  "servicios.html",
-];
+function run() {
+  const { PAGES, DIST } = require("./build.js");
+  const hashes = {};
 
-/** Genera hash corto (8 chars) a partir del contenido del archivo */
-function hashFile(filepath) {
-  if (!fs.existsSync(filepath)) return null;
-  return crypto
-    .createHash("md5")
-    .update(fs.readFileSync(filepath))
-    .digest("hex")
-    .slice(0, 8);
-}
+  /** Hash corto (8 chars) del contenido del archivo; null si no existe */
+  const hashOf = (ref) => {
+    const rel = decodeURI(ref.replace(/^\.?\//, ""));
+    if (!(rel in hashes)) {
+      const file = path.join(DIST, rel);
+      hashes[rel] = fs.existsSync(file)
+        ? crypto.createHash("md5").update(fs.readFileSync(file)).digest("hex").slice(0, 8)
+        : null;
+    }
+    return hashes[rel];
+  };
 
-// 1. Generar hashes para CSS/JS conocidos
-const hashes = {};
-ASSETS.forEach((file) => {
-  const h = hashFile(path.join(ROOT, file));
-  if (h) hashes[file] = h;
-});
+  const bust = (_match, pre, ref, post) => {
+    const h = hashOf(ref);
+    return h ? `${pre}${ref}?v=${h}${post}` : `${pre}${ref}${post}`;
+  };
 
-// 2. Reemplazar referencias en cada HTML (CSS/JS + imágenes locales)
-HTML_FILES.forEach((htmlFile) => {
-  const filepath = path.join(ROOT, htmlFile);
-  if (!fs.existsSync(filepath)) return;
-
-  let html = fs.readFileSync(filepath, "utf8");
-
-  // 2a. Cache-bust de CSS/JS
-  ASSETS.forEach((file) => {
-    if (!hashes[file]) return;
-    const escaped = file.replace(/[./]/g, "\\$&");
-    const re = new RegExp(`(${escaped})(\\?v=[a-f0-9]*)?`, "g");
-    html = html.replace(re, `${file}?v=${hashes[file]}`);
+  PAGES.forEach((page) => {
+    const file = path.join(DIST, page);
+    if (!fs.existsSync(file)) return;
+    const html = fs.readFileSync(file, "utf8");
+    fs.writeFileSync(file, html.replace(ATTR_RE, bust).replace(URL_RE, bust));
   });
 
-  // 2b. Cache-bust de imágenes locales (src="./assets/img/foto.webp")
-  html = html.replace(
-    /(src=["'])(\.\/assets\/img\/[^"'?]+)(\?v=[a-f0-9]*)?(["'])/g,
-    (_match, pre, imgPath, _oldHash, post) => {
-      const h = hashFile(path.join(ROOT, imgPath.replace("./", "")));
-      return h ? `${pre}${imgPath}?v=${h}${post}` : `${pre}${imgPath}${post}`;
-    }
-  );
+  const done = Object.keys(hashes).filter((f) => hashes[f]);
+  console.log(`Cache-bust: ${done.length} archivos con ?v=<hash>`);
+}
 
-  fs.writeFileSync(filepath, html);
-});
-
-console.log("Cache-bust CSS/JS:", hashes);
-console.log("Cache-bust images: done (hashes inline)");
+module.exports = { run };
