@@ -175,7 +175,9 @@
     background-color: #F2F2F2;
   }
   .hero-photo-bg {
-    background-image: url('../assets/img/hero-bg.jpg');
+    /* Sin imagen por ahora: hero-bg.jpg nunca se subió y generaba un 404.
+       Cuando esté la foto definitiva, agregar acá:
+       background-image: url('./assets/img/<archivo>'); */
     background-size: cover;
     background-position: center;
     filter: grayscale(0.2);
