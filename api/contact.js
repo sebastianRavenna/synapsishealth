@@ -1,8 +1,74 @@
 const nodemailer = require("nodemailer");
 
-// Rate limiting en memoria (se reinicia en cold start)
+// Rate limiting en memoria (fallback; se reinicia en cold start)
 const submissions = new Map();
 const RATE_LIMIT_MS = 60_000;
+
+// Límites de largo por campo (deben coincidir con los maxlength del form)
+const MAX_LENGTHS = {
+  nombre: 100,
+  email: 254,
+  telefono: 30,
+  organizacion: 150,
+  mensaje: 1000,
+};
+
+const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+/**
+ * Rate limit persistente con Upstash Redis (3 envíos cada 10 minutos por IP).
+ * Solo se activa si están UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN.
+ */
+let upstashLimiter = null;
+function getUpstashLimiter() {
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) return null;
+  if (!upstashLimiter) {
+    const { Ratelimit } = require("@upstash/ratelimit");
+    const { Redis } = require("@upstash/redis");
+    upstashLimiter = new Ratelimit({
+      redis: Redis.fromEnv(),
+      limiter: Ratelimit.slidingWindow(3, "10 m"),
+      prefix: "synapsis:contact",
+    });
+  }
+  return upstashLimiter;
+}
+
+/** Devuelve true si la IP puede enviar, false si superó el límite. */
+async function checkRateLimit(clientIP) {
+  const limiter = getUpstashLimiter();
+  if (limiter) {
+    try {
+      const { success } = await limiter.limit(clientIP);
+      return success;
+    } catch (err) {
+      // Si Upstash no responde, seguimos con el límite en memoria
+      console.error("[CONTACT] Rate limit Upstash no disponible:", err && err.message);
+    }
+  }
+  const lastSubmission = submissions.get(clientIP);
+  if (lastSubmission && Date.now() - lastSubmission < RATE_LIMIT_MS) return false;
+  submissions.set(clientIP, Date.now());
+  return true;
+}
+
+/** Verifica el token de Cloudflare Turnstile. Cualquier fallo cuenta como rechazo. */
+async function verifyTurnstile(token, clientIP) {
+  if (typeof token !== "string" || !token || token.length > 2048) return false;
+  try {
+    const params = new URLSearchParams({
+      secret: process.env.TURNSTILE_SECRET_KEY,
+      response: token,
+    });
+    if (clientIP && clientIP !== "unknown") params.append("remoteip", clientIP);
+    const response = await fetch(TURNSTILE_VERIFY_URL, { method: "POST", body: params });
+    const result = await response.json();
+    return result.success === true;
+  } catch (err) {
+    console.error("[CONTACT] Error verificando Turnstile:", err && err.message);
+    return false;
+  }
+}
 
 function escapeHtml(str) {
   return String(str)
@@ -150,9 +216,8 @@ function buildNotificationEmail(nombre, email, telefono, organizacion, mensaje, 
 </html>`;
 }
 
-function buildConfirmationEmail(nombre, mensaje, logoUrl) {
+function buildConfirmationEmail(nombre, logoUrl) {
   const nombreEsc = escapeHtml(nombre);
-  const mensajeEsc = escapeHtml(mensaje).replace(/\n/g, "<br>");
 
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="es">
@@ -204,24 +269,6 @@ function buildConfirmationEmail(nombre, mensaje, logoUrl) {
                 <tr>
                   <td style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#555555;line-height:1.7;padding-bottom:28px;">
                     Gracias por contactarnos. Recibimos tu mensaje y nuestro equipo lo revisar&aacute; a la brevedad. Nos pondremos en contacto con vos lo antes posible.
-                  </td>
-                </tr>
-
-                <!-- Message copy -->
-                <tr>
-                  <td style="padding-bottom:28px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#8C8C8C;text-transform:uppercase;letter-spacing:1px;padding-bottom:10px;">
-                          Tu mensaje
-                        </td>
-                      </tr>
-                      <tr>
-                        <td bgcolor="#F7F7F7" style="background-color:#F7F7F7;padding:20px;border-left:3px solid #2D2D2D;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#444444;line-height:1.7;">
-                          ${mensajeEsc}
-                        </td>
-                      </tr>
-                    </table>
                   </td>
                 </tr>
 
@@ -281,19 +328,53 @@ module.exports = async function handler(req, res) {
   }
 
   try {
+    const body = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({ error: "Solicitud invalida." });
+    }
+
     // Honeypot check — si el campo "website" tiene valor, es un bot
-    if (req.body.website || req.body.website === 0) {
+    if (body.website) {
       return res.status(200).json({ success: true, message: "Mensaje enviado correctamente" });
     }
 
-    const { nombre, email, telefono, organizacion, mensaje } = req.body;
+    // Validacion de tipos: todo debe ser string (organizacion es opcional)
+    const raw = {
+      nombre: body.nombre,
+      email: body.email,
+      telefono: body.telefono,
+      organizacion: body.organizacion == null ? "" : body.organizacion,
+      mensaje: body.mensaje,
+    };
+    for (const field of Object.keys(raw)) {
+      if (raw[field] !== undefined && typeof raw[field] !== "string") {
+        return res.status(400).json({ error: "Formato de datos invalido." });
+      }
+    }
 
-    // Validacion
-    if (!nombre || !email || !telefono || !mensaje) {
+    if (!raw.nombre || !raw.email || !raw.telefono || !raw.mensaje) {
       return res.status(400).json({ error: "Faltan campos obligatorios (nombre, email, celular, mensaje)." });
     }
 
-    if (nombre.trim().length < 2) {
+    // Limites de largo
+    for (const field of Object.keys(MAX_LENGTHS)) {
+      if (raw[field].length > MAX_LENGTHS[field]) {
+        return res.status(400).json({ error: `El campo ${field} supera el largo maximo permitido.` });
+      }
+    }
+
+    // Sin saltos de linea en campos que terminan en headers del mail
+    if (/[\r\n]/.test(raw.nombre) || /[\r\n]/.test(raw.email)) {
+      return res.status(400).json({ error: "Formato de datos invalido." });
+    }
+
+    const nombre = raw.nombre.trim();
+    const email = raw.email.trim();
+    const telefono = raw.telefono.trim();
+    const organizacion = raw.organizacion.trim();
+    const mensaje = raw.mensaje.trim();
+
+    if (nombre.length < 2) {
       return res.status(400).json({ error: "El nombre debe tener al menos 2 caracteres." });
     }
 
@@ -302,23 +383,32 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: "Email invalido." });
     }
 
-    if (telefono.trim().length < 8) {
+    if (telefono.length < 8) {
       return res.status(400).json({ error: "El celular debe tener al menos 8 digitos." });
     }
 
-    if (mensaje.trim().length < 10) {
+    if (mensaje.length < 10) {
       return res.status(400).json({ error: "El mensaje debe tener al menos 10 caracteres." });
     }
 
+    // Solo la primera IP de x-forwarded-for (la del cliente)
+    const forwardedFor = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    const clientIP = forwardedFor || req.socket?.remoteAddress || "unknown";
+
+    // Cloudflare Turnstile (solo si esta configurado)
+    if (process.env.TURNSTILE_SECRET_KEY) {
+      const turnstileOk = await verifyTurnstile(body["cf-turnstile-response"], clientIP);
+      if (!turnstileOk) {
+        return res.status(403).json({ error: "No pudimos verificar que seas una persona. Recarga la pagina e intenta de nuevo." });
+      }
+    }
+
     // Rate limit por IP
-    const clientIP = req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "unknown";
-    const lastSubmission = submissions.get(clientIP);
-    if (lastSubmission && Date.now() - lastSubmission < RATE_LIMIT_MS) {
+    if (!(await checkRateLimit(clientIP))) {
       return res.status(429).json({ error: "Por favor espera un momento antes de enviar otro mensaje." });
     }
-    submissions.set(clientIP, Date.now());
 
-    const logoUrl = (process.env.SITE_URL || "https://synapsishealth.vercel.app").replace(/\/$/, "");
+    const logoUrl = (process.env.SITE_URL || "https://www.synapsishealth.com.ar").replace(/\/$/, "");
 
     // Enviar ambos emails en paralelo
     await Promise.all([
@@ -330,17 +420,17 @@ module.exports = async function handler(req, res) {
         subject: `[Web] Nuevo mensaje de ${nombre}`,
         html: buildNotificationEmail(nombre, email, telefono, organizacion, mensaje, logoUrl),
       }),
-      // 2. Email de confirmacion al usuario
+      // 2. Email de confirmacion al usuario (sin repetir el contenido que envio)
       transporter.sendMail({
         from: `"Synapsis Health" <${process.env.SMTP_USER}>`,
         to: email,
         subject: "Recibimos tu mensaje \u2014 Synapsis Health",
-        html: buildConfirmationEmail(nombre, mensaje, logoUrl),
+        html: buildConfirmationEmail(nombre, logoUrl),
         replyTo: process.env.CONTACT_TO,
       }),
     ]);
 
-    console.log(`[CONTACT] Mensaje de ${nombre} (${email} / ${telefono})`);
+    console.log("[CONTACT] Envio de formulario procesado");
     res.json({ success: true, message: "Mensaje enviado correctamente." });
   } catch (error) {
     console.error("[CONTACT] Error:", error);

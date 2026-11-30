@@ -4,7 +4,6 @@ Allow: /
 # Bloquear archivos innecesarios
 Disallow: /private/
 Disallow: /*.json$
-Disallow: /*?*
 
 # Sitemap
 Sitemap: https://www.synapsishealth.com.ar/sitemap.xml

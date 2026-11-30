@@ -4,9 +4,12 @@
   "description": "Sitio web institucional — Synapsis Health",
   "scripts": {
     "dev": "npx tailwindcss -i ./css/input.css -o ./styles.css --watch",
-    "build": "npx tailwindcss -i ./css/input.css -o ./styles.css --minify && npx terser js/main.js -o js/main.min.js -c -m && npx terser js/i18n.js -o js/i18n.min.js -c -m && node scripts/cachebust.js"
+    "build": "node scripts/build.js",
+    "test": "node --test"
   },
   "dependencies": {
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
     "nodemailer": "^6.9.0"
   },
   "devDependencies": {

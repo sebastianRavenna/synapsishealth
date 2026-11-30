@@ -7,10 +7,10 @@ Sitio web institucional para **Synapsis Health**, consultora especializada en ev
 | Capa       | Tecnología                        |
 |------------|-----------------------------------|
 | Frontend   | HTML5 + Tailwind CSS v3 + Vanilla JS |
-| Backend    | Node.js + Express (solo formulario)  |
+| Backend    | Función serverless en Vercel (`api/contact.js`, solo formulario) |
 | Build tool | Tailwind CLI                      |
 | Fonts      | Canela (logo, licencia requerida) + Jost (headings) + DM Sans (body) |
-| Deploy     | Hosting estático + backend separado  |
+| Deploy     | Vercel (estático desde `dist/` + función serverless) |
 
 ## Estructura
 
@@ -29,9 +29,8 @@ synapsis-health/
 │       └── icons/              # Isotipo SVG + favicons
 ├── public/
 │   └── styles.css              # Output de Tailwind (generado)
-├── backend/
-│   ├── server.js               # Express: POST /api/contact
-│   └── package.json
+├── api/
+│   └── contact.js              # Función serverless: POST /api/contact
 ├── tailwind.config.js
 ├── package.json
 └── README.md
@@ -49,11 +48,20 @@ npm run dev
 # 3. Build para producción
 npm run build
 
-# 4. Backend (otra terminal)
-cd backend
-npm install
-npm start
+# 4. Tests de la API de contacto
+npm test
 ```
+
+## Build y deploy (Vercel)
+
+`npm run build` (`scripts/build.js`) genera `dist/` con **solo** lo publicable:
+`index.html`, `equipo.html`, `servicios.html`, `styles.css`, `js/`, `assets/`,
+`robots.txt`, `sitemap.xml` y `site.webmanifest`. Vercel sirve `dist/`
+(`outputDirectory` en `vercel.json`); el resto del repo no se publica.
+El cache-busting (`?v=hash`) se aplica sobre `dist/`, sin tocar los fuentes.
+
+El formulario usa la función serverless `api/contact.js`. Las variables de
+entorno están documentadas en `.env.example`. Tests: `npm test`.
 
 ## Notas importantes para el desarrollador
 
@@ -73,7 +81,7 @@ Reemplazar el placeholder con el SVG definitivo del logo elegido.
 
 ### Formulario
 POST a `/api/contact` con JSON: `{ nombre, email, organizacion, mensaje }`.
-El backend envía email via SMTP (configurar .env).
+`api/contact.js` envía el email via SMTP (variables en `.env.example`).
 
 ### Paleta
 
