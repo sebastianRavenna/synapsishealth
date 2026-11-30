@@ -1,7 +1,8 @@
 /**
  * cachebust.js — Agrega ?v=<hash> a las referencias de CSS, JS e imágenes en los HTML.
  *
- * Se ejecuta como último paso del build. El hash se genera a partir
+ * Se ejecuta como último paso del build (scripts/build.js) y trabaja SOLO
+ * sobre dist/: los HTML fuente no se modifican. El hash se genera a partir
  * del contenido del archivo, así que solo cambia cuando el archivo cambia.
  * Esto fuerza al browser a descargar la versión nueva sin necesidad de Ctrl+F5.
  */
@@ -9,15 +10,14 @@ const fs = require("fs");
 const crypto = require("crypto");
 const path = require("path");
 
-const ROOT = path.resolve(__dirname, "..");
+// Todo se lee y se escribe en dist/ (la copia publicable), nunca en los fuentes
+const ROOT = path.resolve(__dirname, "..", "dist");
 
 const ASSETS = ["styles.css", "js/main.js", "js/i18n.js", "js/servicios-tabs.js"];
 const HTML_FILES = [
   "index.html",
   "equipo.html",
   "servicios.html",
-  "articulos.html",
-  "articulo.html",
 ];
 
 /** Genera hash corto (8 chars) a partir del contenido del archivo */

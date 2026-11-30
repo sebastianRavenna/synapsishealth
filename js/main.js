@@ -245,6 +245,7 @@ function initContactForm() {
 
   const btn = form.querySelector('button[type="submit"]');
   const feedback = document.getElementById("form-feedback");
+  const turnstile = initTurnstile();
 
   form.addEventListener("submit", async e => {
     e.preventDefault();
@@ -295,6 +296,12 @@ function initContactForm() {
     }
     if (hasErrors) return;
 
+    // 4. Turnstile (solo si está activo): hace falta el token antes de enviar
+    if (turnstile && !data["cf-turnstile-response"]) {
+      showFeedback(feedback, "Por favor completá la verificación de seguridad antes de enviar.", "error");
+      return;
+    }
+
     btn.disabled = true;
     btn.textContent = "Enviando...";
 
@@ -315,8 +322,39 @@ function initContactForm() {
     } finally {
       btn.disabled = false;
       btn.textContent = "Enviar mensaje";
+      // El token de Turnstile es de un solo uso: pedir uno nuevo
+      if (turnstile) turnstile.reset();
     }
   });
+}
+
+/**
+ * Cloudflare Turnstile. Se activa solo si #turnstile-widget tiene data-sitekey.
+ * El widget agrega al form un input oculto "cf-turnstile-response" que viaja
+ * con el resto de los campos y se valida en api/contact.js.
+ */
+function initTurnstile() {
+  const container = document.getElementById("turnstile-widget");
+  const sitekey = container && container.dataset.sitekey;
+  if (!sitekey) return null;
+
+  let widgetId = null;
+  container.hidden = false;
+  window.__onTurnstileLoad = () => {
+    widgetId = window.turnstile.render(container, { sitekey });
+  };
+
+  const script = document.createElement("script");
+  script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__onTurnstileLoad";
+  script.async = true;
+  script.defer = true;
+  document.head.appendChild(script);
+
+  return {
+    reset() {
+      if (window.turnstile && widgetId !== null) window.turnstile.reset(widgetId);
+    },
+  };
 }
 
 function setFieldError(fieldId, msg) {

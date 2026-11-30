@@ -55,6 +55,17 @@ npm install
 npm start
 ```
 
+## Build y deploy (Vercel)
+
+`npm run build` (`scripts/build.js`) genera `dist/` con **solo** lo publicable:
+`index.html`, `equipo.html`, `servicios.html`, `styles.css`, `js/`, `assets/`,
+`robots.txt`, `sitemap.xml` y `site.webmanifest`. Vercel sirve `dist/`
+(`outputDirectory` en `vercel.json`); el resto del repo no se publica.
+El cache-busting (`?v=hash`) se aplica sobre `dist/`, sin tocar los fuentes.
+
+El formulario usa la función serverless `api/contact.js`. Las variables de
+entorno están documentadas en `.env.example`. Tests: `npm test`.
+
 ## Notas importantes para el desarrollador
 
 ### Tipografía del logo
