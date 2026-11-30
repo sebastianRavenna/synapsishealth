@@ -2,7 +2,7 @@
  * build.js — Genera dist/ con SOLO lo que se publica.
  *
  * Vercel sirve dist/ (ver vercel.json). Todo lo que no esté en las listas de
- * abajo (backend/, scripts/, *.md, borradores *_N.html, data/, etc.) queda
+ * abajo (scripts/, *.md, borradores *_N.html, data/, etc.) queda
  * fuera del sitio. La función serverless api/ no pasa por acá: Vercel la toma
  * de la raíz del repo.
  */
